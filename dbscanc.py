@@ -1,15 +1,10 @@
-"""Vendored from https://github.com/deepthought-initiative/neural_name_dismabiguator/blob/main/dbscanc.py
+"""From https://github.com/deepthought-initiative/neural_name_dismabiguator/blob/main/dbscanc.py
 
-DBSCAN with an added instance-level name-compatibility filter (two mentions can't be neighbors if
-their names are incompatible, e.g. different first initials) and a cluster-level year-gap filter
-(a candidate can't join a cluster if it would create a publication-year gap wider than year_eps).
-
-One fix from the original: `import re` was missing (name_compatible calls re.sub but the module
-never imported re) -- name_compatible would NameError the first time it ran. Added below. Otherwise
-unchanged from upstream.
+DBSCAN with instance-level name compatibility filter (two mentions can't be neighbors if
+their names are incompatible, e.g. different middle initials) and a cluster level year gap filter
+(a candidate can't join a cluster if it would create a publication year gap wider than year_eps).
 """
 import re
-
 import numpy as np
 from sklearn.neighbors import NearestNeighbors
 
@@ -17,7 +12,7 @@ from sklearn.neighbors import NearestNeighbors
 def dbscanc(X, years, names, eps=0.5, min_samples=5, year_eps=3, metric='cosine'):
     """
     DBSCAN with cluster-level and instance-level constraints.
-
+    
     Parameters
     ----------
     X : ndarray, (n,d) or (n,n) if precomputed
@@ -27,7 +22,7 @@ def dbscanc(X, years, names, eps=0.5, min_samples=5, year_eps=3, metric='cosine'
     min_samples : int, min points to be core
     year_eps : int, year window for temporal proximity
     metric : str, distance metric or 'precomputed'
-
+    
     Returns
     -------
     core_samples : ndarray of int
@@ -48,6 +43,9 @@ def dbscanc(X, years, names, eps=0.5, min_samples=5, year_eps=3, metric='cosine'
 
     # Instance-level constraints
     def satisfies_instance_constraints(i, j):
+        # Name compatibility (instance-level)
+        if name_compatible(names[i], names[j]) == None:
+             print(names[i], names[j])
         return name_compatible(names[i], names[j])
 
     # Filter neighborhoods with instance-level constraints
@@ -113,18 +111,9 @@ def cluster_level_compatible(j, cluster_members, names, years, year_eps):
 
 
 def get_first_name(name):
-    # Fix vs. upstream: the original unconditionally indexed [1], assuming every name has a given
-    # name token (i.e. "Family, Given ..."). A single-token name (just a surname, or a malformed
-    # string with no given name recorded) has fewer than 2 tokens and raised "list index out of
-    # range" here. Empty string means "no given name" -- name_compatible() already treats two empty
-    # first names as compatible (falls through to the middle-name check), same as it would for any
-    # other exact match, so this doesn't change behavior for well-formed names.
-    tokens = name.lower().split()
-    return re.sub(r'\W+', '', tokens[1]) if len(tokens) > 1 else ''
-
-
+    return re.sub(r'\W+', '', name.lower().split()[1])
 def get_middle_name(name):
-    if len(name.lower().split()) > 2:
+    if len(name.lower().split())>2:
         return re.sub(r'\W+', '', name.lower().split()[2][0])
     else:
         return None
