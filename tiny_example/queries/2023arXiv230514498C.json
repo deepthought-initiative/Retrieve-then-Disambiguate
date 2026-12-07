@@ -1,6 +1,0 @@
-{
-  "bibcode": "2023arXiv230514498C",
-  "title": "Ultrafast Measurement of Energy-Time Entanglement with an Optical Kerr Shutter",
-  "abstract": "Recent experimental progress in quantum optics has enabled measurement of single photons on ultrafast timescales, beyond the resolution limit of single photon detectors. The energy-time degree of freedom has emerged as a promising avenue for quantum technologies, as entanglement between the frequency and temporal properties of two photons can be fully explored and utilized. Here, we implement optical Kerr shutters in single mode fibers to map out the sub-picosecond correlations of energy-time entangled photon pairs. These measurements, in addition to joint spectral measurements of the photon pair state, are used to verify entanglement by means of the violation of a time-bandwidth inequality.",
-  "year": 2023
-}
