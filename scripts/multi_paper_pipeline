@@ -1,0 +1,2 @@
+#!/usr/bin/env bash
+exec python -m scripts.multi_paper_pipeline "$@"

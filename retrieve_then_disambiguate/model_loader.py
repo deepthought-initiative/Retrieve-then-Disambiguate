@@ -2,8 +2,7 @@
 
 from dataclasses import dataclass
 
-import nand_embeddings
-import nand_model
+from . import nand_embeddings, nand_model
 
 
 @dataclass

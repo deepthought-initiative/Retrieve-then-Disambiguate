@@ -6,12 +6,12 @@ import argparse
 import json
 from pathlib import Path
 import pandas as pd
-import nand_model
-from io import load_table
-from model_loader import load_models
-from pipeline import build_orcid_lookup, fit_retrieval_vectorizer, run
+from retrieve_then_disambiguate import nand_model
+from retrieve_then_disambiguate.io_utils import load_table
+from retrieve_then_disambiguate.model_loader import load_models
+from retrieve_then_disambiguate.pipeline import build_orcid_lookup, fit_retrieval_vectorizer, run
 
-PROJECT_DIR = Path(__file__).resolve().parent
+PROJECT_DIR = Path(__file__).resolve().parents[1]
 
 
 def rank_for(orcid, result):

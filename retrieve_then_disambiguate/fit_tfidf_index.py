@@ -11,7 +11,7 @@ from pathlib import Path
 import pandas as pd
 from scipy import sparse
 from sklearn.feature_extraction.text import TfidfVectorizer
-from pipeline import paper_text
+from .pipeline import paper_text
 
 try:
     import joblib

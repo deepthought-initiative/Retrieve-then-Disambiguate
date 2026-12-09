@@ -7,9 +7,8 @@ import re
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
-import nand_embeddings
-import nand_model
-from dbscanc import dbscanc
+from . import nand_embeddings, nand_model
+from .dbscanc import dbscanc
 
 
 MIN_EPS = 0.01

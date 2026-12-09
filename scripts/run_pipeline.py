@@ -10,13 +10,13 @@ import argparse
 import json
 from pathlib import Path
 
-import nand_model
-from fit_tfidf_index import load_index
-from io import load_table
-from model_loader import load_models
-from pipeline import fit_retrieval_vectorizer, run
+from retrieve_then_disambiguate import nand_model
+from retrieve_then_disambiguate.fit_tfidf_index import load_index
+from retrieve_then_disambiguate.io_utils import load_table
+from retrieve_then_disambiguate.model_loader import load_models
+from retrieve_then_disambiguate.pipeline import fit_retrieval_vectorizer, run
 
-PROJECT_DIR = Path(__file__).resolve().parent
+PROJECT_DIR = Path(__file__).resolve().parents[1]
 
 
 def main():

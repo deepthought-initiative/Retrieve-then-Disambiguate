@@ -12,12 +12,11 @@ from pathlib import Path
 
 import pandas as pd
 
-import nand_embeddings
-import nand_model
-from fit_tfidf_index import load_index
-from io import load_queries, load_table, save_results
-from model_loader import load_models
-from pipeline import fit_retrieval_vectorizer, make_author_mentions, retrieve, run
+from retrieve_then_disambiguate import nand_embeddings, nand_model
+from retrieve_then_disambiguate.fit_tfidf_index import load_index
+from retrieve_then_disambiguate.io_utils import load_queries, load_table, save_results
+from retrieve_then_disambiguate.model_loader import load_models
+from retrieve_then_disambiguate.pipeline import fit_retrieval_vectorizer, make_author_mentions, retrieve, run
 
 
 def pipeline_worker(job):
@@ -50,7 +49,7 @@ def main():
     parser.add_argument('--devices', nargs='+', required=True,
                         help='One device per worker, e.g. cuda:0 cuda:1')
     parser.add_argument('--checkpoint', type=Path,
-                        default=Path(__file__).resolve().parent / nand_model.CHECKPOINT_PATH)
+                        default=Path(__file__).resolve().parents[1] / nand_model.CHECKPOINT_PATH)
     parser.add_argument('--top-n-papers', type=int, default=500)
     parser.add_argument('--specter-batch-size', type=int, default=32)
     args = parser.parse_args()
