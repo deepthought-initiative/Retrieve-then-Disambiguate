@@ -11,15 +11,12 @@ from pathlib import Path
 import pandas as pd
 from scipy import sparse
 from sklearn.feature_extraction.text import TfidfVectorizer
+from pipeline import paper_text
 
-def paper_text(papers):
-    """Return title-plus-abstract document per paper."""
-    return (
-        papers["title"].fillna("")
-        + " "
-        + papers["abstract"].fillna("")
-    )
-
+try:
+    import joblib
+except ImportError:  # Only needed for the legacy index format.
+    joblib = None
 
 def fit_vectorizer(vocabulary_papers):
     vectorizer = TfidfVectorizer(stop_words="english", ngram_range=(1, 2))
@@ -40,16 +37,30 @@ def save_index(vectorizer, candidate_papers, output_directory):
 
 
 def load_vectorizer(index_directory):
-    with (Path(index_directory) / "tfidf_vectorizer.pkl").open("rb") as file:
-        return pickle.load(file)
+    index_directory = Path(index_directory)
+    current_path = index_directory / "tfidf_vectorizer.pkl"
+    legacy_path = index_directory / "tfidf_vectorizer.joblib"
+    if current_path.exists():
+        with current_path.open("rb") as file:
+            return pickle.load(file)
+    if legacy_path.exists():
+        if joblib is None:
+            raise ImportError("joblib is required to load the legacy TF-IDF index")
+        return joblib.load(legacy_path)
+    raise FileNotFoundError(f"No TF-IDF vectorizer found in {index_directory}")
 
 
 def load_index(index_directory):
     """Load the fitted vectorizer, candidate matrix, and aligned paper metadata."""
     index_directory = Path(index_directory)
     vectorizer = load_vectorizer(index_directory)
-    candidate_matrix = sparse.load_npz(index_directory / "tfidf_candidate_matrix.npz")
-    candidate_papers = pd.read_parquet(index_directory / "candidate_papers.parquet")
+    matrix_path = index_directory / "tfidf_candidate_matrix.npz"
+    papers_path = index_directory / "candidate_papers.parquet"
+    if not matrix_path.exists():  # Format used by the original experiment notebook.
+        matrix_path = index_directory / "tfidf_matrix.npz"
+        papers_path = index_directory / "tfidf_papers.parquet"
+    candidate_matrix = sparse.load_npz(matrix_path)
+    candidate_papers = pd.read_parquet(papers_path)
     if candidate_matrix.shape[0] != len(candidate_papers):
         raise ValueError("TF-IDF matrix and candidate metadata contain different row counts")
     return vectorizer, candidate_matrix, candidate_papers.reset_index(drop=True)

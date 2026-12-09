@@ -96,26 +96,37 @@ def make_author_mentions(candidate_papers, orcid_lookup=None):
     mentions["author_position"] = mentions.groupby("bibcode").cumcount()
     mentions = mentions.rename(columns={"author": "author_name", "aff": "affiliation"})
     mentions = mentions[mentions["author_name"].map(lambda x: isinstance(x, str) and bool(x.strip()))]
+    if mentions.empty:
+        mentions = mentions.copy()
+        mentions["orcid_id"] = pd.Series(index=mentions.index, dtype=object)
+        return mentions.reset_index(drop=True)
     if orcid_lookup is not None:
         keys = pd.MultiIndex.from_arrays([mentions["bibcode"], mentions["author_position"]])
         mentions["orcid_id"] = orcid_lookup.reindex(keys).to_numpy()
     return mentions.reset_index(drop=True)
 
 
-def disambiguate(mentions, chars2vec_model, specter_tokenizer, specter_model, nand_encoder,
-                 device="cpu", min_samples=5, year_eps=3):
+def disambiguate(mentions, models, device="cpu", min_samples=5, year_eps=3, author_embedding_cache=None,
+                 paper_embedding_cache=None, specter_batch_size=32):
     """Embed and cluster mentions independently inside surname/initial name blocks."""
     if mentions.empty:
         return mentions.assign(cluster_id=pd.Series(dtype=object))
 
-    name_vectors = nand_embeddings.embed_author_names(chars2vec_model, mentions["author_name"])
+    if author_embedding_cache is None:
+        name_vectors = nand_embeddings.embed_author_names(models.chars2vec, mentions["author_name"])
+    else:
+        name_vectors = np.stack([author_embedding_cache[name] for name in mentions["author_name"]])
     unique_papers = mentions.drop_duplicates("bibcode")
-    paper_vectors = nand_embeddings.embed_papers(
-        specter_tokenizer, specter_model, unique_papers["title"], unique_papers["abstract"], device=device
-    )
-    paper_vectors = dict(zip(unique_papers["bibcode"], paper_vectors))
+    if paper_embedding_cache is None:
+        paper_vectors = nand_embeddings.embed_papers(
+            models.specter_tokenizer, models.specter, unique_papers["title"], unique_papers["abstract"],
+            device=device, batch_size=specter_batch_size,
+        )
+        paper_vectors = dict(zip(unique_papers["bibcode"], paper_vectors))
+    else:
+        paper_vectors = paper_embedding_cache
     paper_vectors = np.stack([paper_vectors[bibcode] for bibcode in mentions["bibcode"]])
-    mention_vectors = nand_model.encode_mentions(nand_encoder, name_vectors, paper_vectors, device=device)
+    mention_vectors = nand_model.encode_mentions(models.nand, name_vectors, paper_vectors, device=device)
 
     labels = pd.Series(-1, index=mentions.index, dtype=object)
     for block, rows in mentions.groupby(mentions["author_name"].map(block_key)):
@@ -155,14 +166,17 @@ def rank(query, disambiguated_mentions):
     return identities.drop(columns="document")
 
 
-def run(query, papers, vectorizer, chars2vec_model, specter_tokenizer, specter_model,
-        nand_encoder, n=500, device="cpu", orcid_lookup=None,
-        treat_noise_as_singletons=True, paper_matrix=None):
+def run(query, papers, vectorizer, models, n=500, device="cpu", orcid_lookup=None,
+        treat_noise_as_singletons=True, paper_matrix=None, author_embedding_cache=None,
+        paper_embedding_cache=None, specter_batch_size=32, candidates=None):
     """Run all three stages and return intermediate results for inspection."""
-    candidates = retrieve(query, papers, vectorizer, n=n, paper_matrix=paper_matrix)
+    if candidates is None:
+        candidates = retrieve(query, papers, vectorizer, n=n, paper_matrix=paper_matrix)
     mentions = make_author_mentions(candidates, orcid_lookup=orcid_lookup)
     mentions = disambiguate(
-        mentions, chars2vec_model, specter_tokenizer, specter_model, nand_encoder, device=device
+        mentions, models, device=device,
+        author_embedding_cache=author_embedding_cache, paper_embedding_cache=paper_embedding_cache,
+        specter_batch_size=specter_batch_size,
     )
     if treat_noise_as_singletons:
         # This is the policy used by the experiment notebook for ranking.  It means

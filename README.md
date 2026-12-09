@@ -66,18 +66,11 @@ run
 
 ## Fast 10-paper smoke test
 
-For a small end-to-end experiment, sample ten candidate papers and ten newer query papers from
-the existing tables. The helper preserves author and affiliation lists and writes one JSON query
-file per query:
+For a small end-to-end experiment, use the existing `tiny_example/` files. The original notebook
+workflow that created this directory is retained in the repository's notebooks.
 
 ```bash
-python make_tiny_subset.py \
-  --candidate-papers ../tfidf_index/tfidf_papers.parquet \
-  --query-papers /path/to/query_papers.parquet \
-  --output-directory tiny_example \
-  --n-candidates 10 \
-  --n-queries 10 \
-  --random-state 11
+ls tiny_example/candidate_papers.parquet tiny_example/query_papers.parquet
 ```
 
 Fit retrieval TF-IDF on the ten query papers and build a ten-row candidate index:
@@ -105,10 +98,59 @@ loading. Subsequent queries can reuse the same index, but the current command-li
 reloads models for each invocation. For a retrieval-only smoke test, call `retrieve` from
 `pipeline.py` after fitting the vectorizer; that avoids all neural model work.
 
-The implementation uses the saved TF-IDF matrix when `--tfidf-index` is supplied, but does not use
-an embedding cache, process pool, or parallel workers.
+The implementation uses the saved TF-IDF matrix when `--tfidf-index` is supplied, but the one-paper
+command does not use an embedding cache, process pool, or parallel workers.
 Unresolved DBSCAN mentions are treated as singleton identities for ranking, matching the experiment
 notebook. This can be disabled when calling `run(..., treat_noise_as_singletons=False)`.
+
+## Batch queries
+
+For many query papers, use `multi_paper_pipeline.py`. It loads the models once per GPU, retrieves
+each query once, and shares SPECTER2 and chars2vec caches across the query workers.
+This avoids the repeated model loading and repeated embedding that would happen when invoking
+`run_pipeline.py` once per query:
+
+```bash
+python multi_paper_pipeline.py \
+  --queries query_papers.parquet \
+  --papers candidate_papers.parquet \
+  --tfidf-index tfidf_index \
+  --devices cuda:0 cuda:1 \
+  --top-n-papers 500 \
+  --specter-batch-size 32 \
+  --output batch_rankings.parquet
+```
+
+`--queries` may also be a CSV file, a JSON list/object, or a directory of JSON query files. The
+query table needs `title`, `abstract`, and `year`; `bibcode` is optional and is used to identify
+the output rows. The output contains one row per `(query_bibcode, identity)`. Results are rewritten
+after all worker processes finish.
+
+For one-GPU execution, pass one device:
+
+```bash
+python multi_paper_pipeline.py \
+  --queries query_papers.parquet \
+  --papers candidate_papers.parquet \
+  --tfidf-index tfidf_index \
+  --devices cuda:0 \
+  --top-n-papers 500 \
+  --output batch_rankings.parquet
+```
+
+Each worker owns a separate SPECTER2/NAND model copy. Repeating a device runs multiple workers on
+that GPU and may cause an out-of-memory error.
+
+## Reproducing the 500-paper experiment
+
+The exact query-paper bibcodes used by the retrieval experiments are stored in
+[`query_bibcodes_500.json`](query_bibcodes_500.json). The manifest records the source index,
+sample size, random seed, and selection rule. The corresponding notebook-generated index is
+`../tfidf_index/vocab_query_bibcodes.parquet`.
+
+The JSON contains bibcodes only. To run the pipeline, use the matching query-paper table containing
+`bibcode`, `title`, `abstract`, and `year`, and verify that its bibcodes match the manifest before
+starting the neural stages.
 
 ## Fit the retrieval TF-IDF representation
 
@@ -169,5 +211,8 @@ dbscanc.py               constrained DBSCAN
 nand_embeddings.py       chars2vec and SPECTER2
 nand_model.py            trained NAND encoder
 run_pipeline.py          one-paper command-line entry point
+multi_paper_pipeline.py  batch and multi-GPU query command-line entry point
+model_bundle.py          shared neural-model loading
+io_utils.py              shared table/query/result I/O
 evaluation.py            batch evaluation command-line entry point
 ```

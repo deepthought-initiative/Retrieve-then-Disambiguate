@@ -10,11 +10,10 @@ import argparse
 import json
 from pathlib import Path
 
-import pandas as pd
-
-import nand_embeddings
 import nand_model
 from fit_tfidf_index import load_index
+from io import load_table
+from model_loader import load_models
 from pipeline import fit_retrieval_vectorizer, run
 
 PROJECT_DIR = Path(__file__).resolve().parent
@@ -34,8 +33,7 @@ def main():
     args = parser.parse_args()
 
     query = json.loads(args.query.read_text())
-    papers = pd.read_parquet(args.papers) if args.papers.suffix == ".parquet" else pd.read_csv(args.papers)
-    papers = papers.reset_index(drop=True)
+    papers = load_table(args.papers)
     paper_matrix = None
     if args.tfidf_index:
         vectorizer, paper_matrix, indexed_papers = load_index(args.tfidf_index)
@@ -44,13 +42,11 @@ def main():
     else:
         vectorizer = fit_retrieval_vectorizer(papers)
 
-    chars2vec_model = nand_embeddings.load_chars2vec_model()
-    specter_tokenizer, specter_model = nand_embeddings.load_specter2_model(args.device)
-    nand_encoder = nand_model.load_nand_model(str(args.checkpoint), args.device)
+    models = load_models(args.device, args.checkpoint)
 
     result = run(
-        query, papers, vectorizer, chars2vec_model, specter_tokenizer, specter_model,
-        nand_encoder, n=args.top_n_papers, device=args.device, paper_matrix=paper_matrix,
+        query, papers, vectorizer, models, n=args.top_n_papers,
+        device=args.device, paper_matrix=paper_matrix,
     )
     print(f"Retrieved {len(result['candidates'])} papers")
     print(f"Created {len(result['mentions'])} author mentions")

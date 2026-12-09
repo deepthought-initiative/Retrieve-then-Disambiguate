@@ -6,8 +6,9 @@ import argparse
 import json
 from pathlib import Path
 import pandas as pd
-import nand_embeddings
 import nand_model
+from io import load_table
+from model_loader import load_models
 from pipeline import build_orcid_lookup, fit_retrieval_vectorizer, run
 
 PROJECT_DIR = Path(__file__).resolve().parent
@@ -33,15 +34,13 @@ def main():
     args = parser.parse_args()
 
     labels = json.loads(args.labels.read_text())
-    queries = pd.read_parquet(args.query_papers)
-    papers = pd.read_parquet(args.candidate_papers)
-    author_records = pd.read_parquet(args.author_records)
+    queries = load_table(args.query_papers)
+    papers = load_table(args.candidate_papers)
+    author_records = load_table(args.author_records)
     vectorizer = fit_retrieval_vectorizer(papers)
     orcid_lookup = build_orcid_lookup(author_records)
 
-    chars2vec_model = nand_embeddings.load_chars2vec_model()
-    specter_tokenizer, specter_model = nand_embeddings.load_specter2_model(args.device)
-    nand_encoder = nand_model.load_nand_model(str(args.checkpoint), args.device)
+    models = load_models(args.device, args.checkpoint)
 
     rows = []
     labels_by_bibcode = {}
@@ -51,8 +50,8 @@ def main():
     for bibcode, paper_labels in labels_by_bibcode.items():
         query = queries.loc[queries["bibcode"] == bibcode].iloc[0].to_dict()
         result = run(
-            query, papers, vectorizer, chars2vec_model, specter_tokenizer, specter_model,
-            nand_encoder, n=args.top_n_papers, device=args.device, orcid_lookup=orcid_lookup,
+            query, papers, vectorizer, models, n=args.top_n_papers, device=args.device,
+            orcid_lookup=orcid_lookup,
         )
         targets = {"first_author": set(), "coauthor": set(), "citation": set()}
         for label in paper_labels:
